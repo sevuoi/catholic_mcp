@@ -10,6 +10,7 @@ import {
   generateAuthCode,
   validateAuthCode,
   validateClient,
+  validateRedirectUri,
 } from './oauth.config.js';
 
 const router = Router();
@@ -47,6 +48,13 @@ router.get('/authorize', (req: Request, res: Response) => {
     return res.status(400).json({
       error: 'invalid_request',
       error_description: 'Missing redirect_uri',
+    });
+  }
+
+  if (!validateRedirectUri(redirect_uri)) {
+    return res.status(400).json({
+      error: 'invalid_request',
+      error_description: 'Invalid redirect_uri',
     });
   }
 

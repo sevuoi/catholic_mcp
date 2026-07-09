@@ -6,6 +6,14 @@
 import { randomUUID } from 'crypto';
 
 const runtimeJwtSecret = process.env.JWT_SECRET || randomUUID();
+const redirectUris = (
+  process.env.OAUTH_REDIRECT_URIS ||
+  process.env.OAUTH_REDIRECT_URI ||
+  ''
+)
+  .split(',')
+  .map((uri) => uri.trim())
+  .filter(Boolean);
 
 /**
  * OAuth Client Configuration
@@ -17,6 +25,9 @@ export const OAUTH_CONFIG = {
 
   // JWT Secret for signing tokens
   jwtSecret: runtimeJwtSecret,
+
+  // PlayMCP OAuth callback URL(s)
+  redirectUris,
 
   // Token expiration (24 hours)
   accessTokenExpiry: '24h' as const,
@@ -115,4 +126,11 @@ export function validateClient(
     clientId === OAUTH_CONFIG.clientId &&
     clientSecret === OAUTH_CONFIG.clientSecret
   );
+}
+
+/**
+ * Validate OAuth redirect URI against configured callback URLs.
+ */
+export function validateRedirectUri(redirectUri: string): boolean {
+  return OAUTH_CONFIG.redirectUris.includes(redirectUri);
 }
