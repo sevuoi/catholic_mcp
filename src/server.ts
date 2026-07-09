@@ -5,12 +5,8 @@
  */
 
 import express from 'express';
-import { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from '@modelcontextprotocol/sdk/types.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 
 import { gospelTool } from './tools/gospel.tool.js';
@@ -35,10 +31,43 @@ type McpTool = {
   name: string;
   description: string;
   inputSchema: z.ZodTypeAny;
+  annotations?: {
+    title?: string;
+    readOnlyHint?: boolean;
+    destructiveHint?: boolean;
+    openWorldHint?: boolean;
+    idempotentHint?: boolean;
+  };
   execute(input: any): Promise<any>;
 };
 
 const TOOLS: McpTool[] = [gospelTool, prayerTool, meditationTool];
+
+function createMcpServer() {
+  const server = new McpServer(SERVER_INFO, {
+    capabilities: {
+      tools: {},
+    },
+  });
+
+  for (const tool of TOOLS) {
+    const inputSchema =
+      tool.inputSchema instanceof z.ZodObject ? tool.inputSchema.shape : {};
+
+    server.registerTool(
+      tool.name,
+      {
+        title: tool.annotations?.title,
+        description: tool.description,
+        inputSchema,
+        annotations: tool.annotations,
+      },
+      async (input: any) => tool.execute(input)
+    );
+  }
+
+  return server;
+}
 
 /**
  * Create Express app
@@ -86,68 +115,56 @@ app.get('/', (req, res) => {
 });
 
 /**
- * MCP SSE endpoint
+ * MCP Streamable HTTP endpoint
  */
-app.get('/mcp', async (req, res) => {
-  console.log('New MCP connection established');
-
-  // Create MCP server instance
-  const server = new Server(SERVER_INFO, {
-    capabilities: {
-      tools: {},
-    },
+app.post('/mcp', async (req, res) => {
+  const server = createMcpServer();
+  const transport = new StreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
   });
 
-  /**
-   * Handle tool listing request
-   */
-  server.setRequestHandler(ListToolsRequestSchema, async () => {
-    return {
-      tools: TOOLS.map((tool) => ({
-        name: tool.name,
-        description: tool.description,
-        inputSchema: {
-          type: 'object' as const,
-          properties: {},
+  try {
+    await server.connect(transport);
+    await transport.handleRequest(req, res, req.body);
+  } catch (error) {
+    console.error('Error handling MCP request:', error);
+    if (!res.headersSent) {
+      res.status(500).json({
+        jsonrpc: '2.0',
+        error: {
+          code: -32603,
+          message: 'Internal server error',
         },
-      })),
-    };
-  });
-
-  /**
-   * Handle tool execution request
-   */
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    const { name, arguments: args } = request.params;
-
-    const tool = TOOLS.find((t) => t.name === name);
-    if (!tool) {
-      throw new Error(`Unknown tool: ${name}`);
+        id: null,
+      });
     }
+  } finally {
+    res.on('close', async () => {
+      await transport.close();
+      await server.close();
+    });
+  }
+});
 
-    try {
-      // Validate input
-      const validatedInput = tool.inputSchema.parse(args);
-
-      // Execute tool
-      const result = await tool.execute(validatedInput);
-
-      return result;
-    } catch (error) {
-      if (error instanceof Error) {
-        throw new Error(`Tool execution failed: ${error.message}`);
-      }
-      throw error;
-    }
+app.get('/mcp', async (req, res) => {
+  res.status(405).set('Allow', 'POST').json({
+    jsonrpc: '2.0',
+    error: {
+      code: -32000,
+      message: 'Method not allowed',
+    },
+    id: null,
   });
+});
 
-  // Create SSE transport
-  const transport = new SSEServerTransport('/mcp', res);
-  await server.connect(transport);
-
-  // Handle client disconnect
-  req.on('close', () => {
-    console.log('MCP connection closed');
+app.delete('/mcp', async (req, res) => {
+  res.status(405).set('Allow', 'POST').json({
+    jsonrpc: '2.0',
+    error: {
+      code: -32000,
+      message: 'Method not allowed',
+    },
+    id: null,
   });
 });
 
