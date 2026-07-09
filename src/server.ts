@@ -11,9 +11,12 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
+import { z } from 'zod';
 
 import { gospelTool } from './tools/gospel.tool.js';
 import { prayerTool } from './tools/prayer.tool.js';
+import { meditationTool } from './tools/meditation.tool.js';
+import oauthRoutes from './auth/oauth.routes.js';
 
 const PORT = process.env.PORT || 3000;
 
@@ -28,13 +31,26 @@ const SERVER_INFO = {
 /**
  * Available MCP Tools
  */
-const TOOLS = [gospelTool, prayerTool];
+type McpTool = {
+  name: string;
+  description: string;
+  inputSchema: z.ZodTypeAny;
+  execute(input: any): Promise<any>;
+};
+
+const TOOLS: McpTool[] = [gospelTool, prayerTool, meditationTool];
 
 /**
  * Create Express app
  */
 const app = express();
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+/**
+ * OAuth routes
+ */
+app.use('/oauth', oauthRoutes);
 
 /**
  * Health check endpoint
@@ -55,6 +71,16 @@ app.get('/', (req, res) => {
     endpoints: {
       health: '/health',
       mcp: '/mcp',
+      oauth: {
+        authorize: '/oauth/authorize',
+        token: '/oauth/token',
+        tokeninfo: '/oauth/tokeninfo',
+      },
+    },
+    oauth: {
+      clientId: 'catholic-mcp-server',
+      scopes: ['read:gospel', 'read:prayer', 'read:meditation'],
+      grantType: 'authorization_code',
     },
   });
 });

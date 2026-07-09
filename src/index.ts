@@ -12,6 +12,7 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
+import { z } from 'zod';
 
 import { gospelTool } from './tools/gospel.tool.js';
 import { prayerTool } from './tools/prayer.tool.js';
@@ -27,7 +28,14 @@ const SERVER_INFO = {
 /**
  * Available MCP Tools
  */
-const TOOLS = [gospelTool, prayerTool];
+type McpTool = {
+  name: string;
+  description: string;
+  inputSchema: z.ZodTypeAny;
+  execute(input: any): Promise<any>;
+};
+
+const TOOLS: McpTool[] = [gospelTool, prayerTool];
 
 /**
  * Initialize MCP Server

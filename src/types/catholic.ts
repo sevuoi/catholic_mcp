@@ -49,6 +49,15 @@ export interface Meditation {
   source?: string;
 }
 
+export interface MeditationPrompt {
+  bibleRef: string;
+  verse: string;
+  context: string;
+  theme: string;
+  reflectionQuestions: string[];
+  prayerPoints?: string[];
+}
+
 export interface MassSchedule {
   church: string;
   churchKo: string;
