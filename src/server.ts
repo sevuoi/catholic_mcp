@@ -73,6 +73,7 @@ function createMcpServer() {
  * Create Express app
  */
 const app = express();
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -117,6 +118,34 @@ app.get('/', (req, res) => {
 /**
  * MCP Streamable HTTP endpoint
  */
+const inspectorOrigins = new Set([
+  'http://localhost:6274',
+  'http://127.0.0.1:6274',
+]);
+
+app.use('/mcp', (req, res, next) => {
+  const origin = req.headers.origin;
+
+  if (origin && inspectorOrigins.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
+
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,DELETE,OPTIONS');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type, Accept, Authorization, Mcp-Session-Id, Last-Event-ID'
+  );
+  res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id');
+
+  if (req.method === 'OPTIONS') {
+    res.sendStatus(204);
+    return;
+  }
+
+  next();
+});
+
 app.post('/mcp', async (req, res) => {
   const server = createMcpServer();
   const transport = new StreamableHTTPServerTransport({
